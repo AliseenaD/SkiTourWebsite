@@ -1,0 +1,1256 @@
+openapi: 3.0.3
+info:
+  title: Ski Rating Review API
+  description: API for managing ski resorts reviews and ratings
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: adaeihagh@gmail.com
+
+servers:
+  - url: https://ski-tour.onrender.com
+    description: Production server
+  - url: http://localhost:8080
+    description: Development server
+
+components:
+  securitySchemes:
+    auth0:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Auth0 JWT token
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              path:
+                type: string
+              message:
+                type: string
+              errorCode:
+                type: string
+      required:
+        - message
+      example:
+        message: "request.body should have required property 'name'"
+        errors:
+          - path: ".name"
+            message: "should have required property 'name'"
+            errorCode: "required.openapi.validation"
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        authId:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        skierType:
+          type: string
+        skierLevel:
+          type: string
+        picture:
+          type: string
+        hometown:
+          type: string
+        background:
+          type: string
+        numReviews:
+          type: integer
+        numFollowers:
+          type: integer
+        numFollowing:
+          type: integer
+        isFollowing:
+          type: boolean
+          description: "Only present when request is authenticated."
+        isFollowed:
+          type: boolean
+          description: "Only present when request is authenticated."
+        isUser:
+          type: boolean
+          description: "Shows if the specific user is the current user"
+    Review:
+      type: object
+      properties:
+        id:
+          type: integer
+        text:
+          type: string
+        rating:
+          type: integer
+        author:
+          $ref: "#/components/schemas/User"
+        mountain:
+          $ref: "#/components/schemas/Mountain"
+        photos:
+          type: array
+          items:
+            type: string
+        numLikes:
+          type: integer
+    Mountain:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        location:
+          type: string
+        picture:
+          type: string
+        pass:
+          type: string
+        region:
+          type: string
+        trails:
+          type: integer
+          nullable: true
+        area:
+          type: integer
+          nullable: true
+        snowfall:
+          type: integer
+          nullable: true
+        base:
+          type: integer
+          nullable: true
+        summit:
+          type: integer
+          nullable: true
+        drop:
+          type: integer
+          nullable: true
+        lifts:
+          type: integer
+          nullable: true
+        _count:
+          type: object
+        averageRating:
+          type: number
+          format: float
+    PaginationParameters:
+      type: object
+      properties:
+        currentPage:
+          type: integer
+        totalPages:
+          type: integer
+        totalItems:
+          type: integer
+        
+paths: 
+  /user:
+    get:
+      summary: "Gets an account to help determine if a new account needs to be made or not"
+      tags:
+        - Users
+      security:
+        - auth0: []
+      responses:
+        "200":
+          description: "User returned as an existing account or null"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      summary: "Create a new user account"
+      tags:
+        - Users
+      security:
+        - auth0: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                authId:
+                  type: string
+                name:
+                  type: string
+                skierType:
+                  type: string
+                skierLevel:
+                  type: string
+                photo: 
+                  type: string
+                hometown:
+                  type: string
+                backgroundImage:
+                  type: string
+              required:
+                - authId
+                - name
+      responses:
+        "201":
+          description: "User account created successfully"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          description: "Bad requeset, invalid input"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: "Conflict - user already exists"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/{userId}:
+    get:
+      summary: Get the user account information
+      tags:
+        - Users
+      parameters:
+        - name: userId
+          in: path
+          schema:
+            type: string
+          required: true
+      responses:
+        "200":
+          description: User account successfully retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/{userId}/reviews:
+    get:
+      summary: Get all of the user's reviews in a paginated fashion
+      tags:
+        - Users
+      parameters:
+        - name: userId
+          in: path
+          schema: 
+            type: string
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "User reviews successfully retrieved in paginated fashion"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items: 
+                      $ref: "#/components/schemas/Review"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /user/{userId}/likes:
+    get:
+      summary: "Gets all of the liked reviews of the user"
+      tags:
+        - Users
+      parameters:
+        - name: userId
+          in: path
+          schema: 
+            type: string
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "User successfully gets the page of their reviews"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items: 
+                      $ref: "#/components/schemas/Review"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/{userId}/following:
+    get:
+      summary: "Gets all of the profiles a user is following"
+      tags:
+        - Users
+      parameters:
+        - name: userId
+          in: path
+          schema:
+            type: string
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "User successfully gets all of the profiles a user follows"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Account not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/{userId}/followers:
+    get:
+      summary: "Gets all of the profiles that are following the user"
+      tags:
+        - Users
+      parameters:
+        - name: userId
+          in: path
+          schema:
+            type: string
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "User successfully gets all of the profiles that follow a user"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Account not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/buckelist:
+    get:
+      summary: "Gets all of the bucket list mountains of a user"
+      tags:
+        - Users
+      security:
+        - auth0: []
+      parameters:
+        - name: region
+          in: query
+          schema:
+            type: string
+          description: "Filter by region (optional)"
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: "Search in mountain names (optional)"
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [trails, area, snow]
+          description: "Sort by trails, area, or snow (optional)"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "User successfully gets all of the bucket list mountains"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mountains:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Mountain"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Account not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /user/follows:
+    post:
+      summary: "Follow another user"
+      tags:
+        - Users
+      security:
+        - auth0: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                followerId:
+                  type: integer
+                followedId:
+                  type: integer
+              required:
+                - followerId
+                - followedId
+      responses:
+        "204":
+          description: "Successfully followed user"
+        "400":
+          description: "Bad request - cannot follow yourself"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      summary: "Unfollow a user"
+      tags:
+        - Users
+      security:
+        - auth0: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                followerId:
+                  type: integer
+                followedId:
+                  type: integer
+              required:
+                - followerId
+                - followedId
+      responses:
+        "204":
+          description: "Successfully unfollowed user"
+        "400":
+          description: "Bad request - cannot unfollow yourself"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /mountains:
+    get:
+      summary: "Get all of the mountains with optional filtering and sorting"
+      tags:
+        - Mountains 
+      parameters:
+        - name: region
+          in: query
+          schema:
+            type: string
+          description: "Filter by region (optional)"
+        - name: search
+          in: query
+          schema:
+            type: string
+          description: "Search in mountain names (optional)"
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [trails, area, snow, reviews, ratings]
+          description: "Sort by trails, area, snow, ratings, or reviews (optional)"
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Mountains retrieved successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Mountain"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /mountains/recommended:
+    get:
+      summary: "Get the recommended mountains based on a user's mountain history"
+      tags:
+        - Mountains
+      security:
+        - auth0: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Recommended mountains retrieved successfully"
+          content:
+            application/json:
+              schema: 
+                type: object
+                properties:
+                  mountains:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Mountain"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Account not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /mountains/{mountainId}:
+    get:
+      description: "Gets the information of a specific mountain"
+      tags:
+        - Mountains
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: integer
+          required: true
+      responses:
+        "200":
+          description: "Mountain information retrieved successfully"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  mountain: 
+                    $ref: "#/components/schemas/Mountain"
+                  bucketListed:
+                    type: boolean
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /mountains/{mountainId}/reviews:
+    get:
+      description: "Gets the reviews associated with a specific mountain"
+      tags:
+        - Mountains
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: integer
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Successfully retrieved all of the reviews associated with the mountain"
+          content:
+            application/json:
+              schema: 
+                type: object
+                properties:
+                  reviews: 
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Review"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /mountains/{mountainId}/photos:
+    get:
+      description: "Gets all of the photos associated with a mountain's reviews"
+      tags:
+        - Mountains
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: integer
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Successfully retrieved all of the reviews associated with the mountain"
+          content:
+            application/json:
+              schema: 
+                type: object
+                properties:
+                  photos: 
+                    type: array
+                    items:
+                      type: string
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reviews/{mountainId}:
+    post:
+      description: "Posts a new review of mountain"
+      tags:
+        - Reviews
+      security:
+        - auth0: []
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not an int
+          required: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: 
+              type: object
+              properties:
+                text:
+                  type: string
+                rating:
+                  type: integer
+                photos:
+                  type: array
+                  items:
+                    type: string
+              required:
+                - text
+                - rating
+      responses:
+        "201": 
+          description: "Review created successfully"
+          content:
+            application/json:
+              schema: 
+                $ref: "#/components/schemas/Review"
+        "400":
+          description: "Bad requeset, invalid input"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /reviews/{reviewId}/likes:
+    get:
+      description: "Gets all of the likes of a specific reviews"
+      tags:
+        - Reviews
+      parameters:
+        - name: reviewId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+          required: true
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Successfully gets all of the users who have liked the reviews"
+          content:
+            application/json:
+              schema: 
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "404":
+          description: "Review not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /reviews/{reviewId}/add:
+    post:
+      description: "Liking of a review"
+      tags:
+        - Reviews
+      security:
+        - auth0: []
+      parameters:
+        - name: reviewId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+          required: true
+      responses:
+        "201":
+          description: "Successfully likes a review"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Review not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /reviews/{likeId}/remove:
+    delete:
+      description: "Removing a like from a review"
+      tags:
+        - Reviews
+      security:
+        - auth0: []
+      parameters:
+        - name: likeId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+          required: true
+      responses:
+        "204":
+          description: "Successfully removes like from a review"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Review not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /reviews/{reviewId}:
+    delete:
+      description: "Delete a specific review"
+      security:
+        - auth0: []
+      tags:
+        - Reviews
+      parameters:
+        - name: reviewId
+          required: true
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+      responses:
+        "204":
+          description: "Review item deleted successfully"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Review not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /reviews/popular:
+    get:
+      description: "Gets all of the most popular reviews"
+      tags:
+        - Reviews
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Successfully retrieved all of the most popular reviews"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Review"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /reviews/friends:
+    get:
+      description: "Gets all of the reviews of a user's friends"
+      security:
+        - auth0: []
+      tags:
+        - Reviews
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 5
+            minimum: 1
+            maximum: 20
+        - name: cursor
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+            maximum: 1000
+      responses:
+        "200":
+          description: "Successfully retrieved all of the most popular reviews"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reviews:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Review"
+                  pagination:
+                    $ref: "#/components/schemas/PaginationParameters"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+      
+  /bucketlist/{mountainId}:
+    post: 
+      description: "Posts a new mountain to user's bucketlist"
+      security:
+        - auth0: []
+      tags:
+        - Bucket List
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+          required: true
+      responses:
+        "201":
+          description: "Mountain added successfully"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  
+  /bucketlist/{mountainId}/delete:
+    delete: 
+      description: "Deletes a new mountain to user's bucketlist"
+      security:
+        - auth0: []
+      tags:
+        - Bucket List
+      parameters:
+        - name: mountainId
+          in: path
+          schema:
+            type: string # Might want to check to make sure not a string
+          required: true
+      responses:
+        "204":
+          description: "Mountain deleted successfully"
+        "401":
+          description: "Invalid login credentials"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: "Mountain not found"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "500":
+          description: "Internal server error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"

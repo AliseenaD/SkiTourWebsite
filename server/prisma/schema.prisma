@@ -1,0 +1,117 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// A model that defines the User table and all of the information regarding the user.
+model User {
+  id          Int           @id @default(autoincrement())
+  email       String        @unique
+  auth0Id     String        @unique
+  name        String  
+  skierType   String?
+  skierLevel  String?
+  picture     String?
+  hometown    String?
+  background  String?
+  reviews     ReviewItem[]
+  bucketList  BucketList[]
+  followers   Follows[]     @relation("following")
+  following   Follows[]     @relation("followers")
+  likes       ReviewLike[]  
+}
+
+// A model that defines a mountain and all of the information regarding the mountain.
+model Mountain {
+  id          Int           @id @default(autoincrement())
+  name        String        @unique
+  location    String
+  picture     String
+  pass        String
+  region      String
+  average     Int?
+  trails      Int?
+  area        Int?
+  snowfall    Int?
+  base        Int?
+  summit      Int?
+  drop        Int?
+  lifts       Int?
+  reviews     ReviewItem[]
+  bucketList  BucketList[]
+  photos      ReviewPhoto[]
+}
+
+// A model that defines a review photo and all of the information regarding that photo.
+model ReviewPhoto {
+  id          Int           @id @default(autoincrement())
+  reviewId    Int 
+  mountainId  Int
+  picture     String
+  createdAt   DateTime      @default(dbgenerated("CURRENT_TIMESTAMP(3)"))
+  mountain    Mountain      @relation(fields: [mountainId], references: [id], onDelete: Cascade)
+  review      ReviewItem    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId])
+}
+
+// A model that defines a the reviews and all of their information and relations.
+model ReviewItem {
+  id          Int           @id @default(autoincrement())
+  text        String        @db.VarChar(500)
+  rating      Int
+  authorId    Int
+  mountainId  Int
+  createdAt   DateTime      @default(dbgenerated("CURRENT_TIMESTAMP(3)"))
+  author      User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  mountain    Mountain      @relation(fields: [mountainId], references: [id], onDelete: Cascade)
+  photos      ReviewPhoto[]
+  likes       ReviewLike[]
+
+  @@index([authorId, mountainId])
+}
+
+// A model that defines the bucket list items and all of their information.
+model BucketList {
+  id          Int           @id @default(autoincrement())
+  mountainId  Int
+  authorId    Int
+  mountain    Mountain      @relation(fields: [mountainId], references: [id], onDelete: Cascade)
+  author      User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([mountainId, authorId])
+}
+
+// A model that defines the likes on reviews and all of the information necessary for it.
+model ReviewLike {
+  id          Int           @id @default(autoincrement())
+  authorId    Int
+  reviewId    Int
+  author      User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  review      ReviewItem    @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([authorId, reviewId])
+}
+
+// A model that defines a follow interaction and all of the informatino regarding it.
+model Follows {
+  id          Int           @id @default(autoincrement())
+  followerId  Int
+  followingId Int
+  follower    User          @relation("followers", fields: [followerId], references: [id], onDelete: Cascade)
+  following   User          @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId, followingId])
+}
